@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usage Dashboard</title>
+<meta name="claude:search" content="A dark Stats card showing Claude Code usage: a 26-week activity heatmap, favorite model, sessions, active days, total tokens, longest session, most active day and an input/output/cache token breakdown. Overview and Models views with an All time, last 30 days and last 7 days filter. Looks like the Claude Code /stats screen.">
+<style>
+  :root{
+    --bg:#1f1f1e; --card:#262625; --line:#3a3a38; --text:#f2f2ef; --muted:#a3a39d; --cell:#383836;
+    --l1:#2563eb; --l2:#3b82f6; --l3:#38a9f5; --l4:#7cc7f8; --l5:#e6f3fd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;padding:24px 16px;display:flex;justify-content:center}
+  .card{width:100%;max-width:640px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px 24px}
+  .top{display:flex;justify-content:space-between;align-items:center}
+  h1{font-size:15px;font-weight:600;margin:0}
+  .copy{background:none;border:0;color:var(--text);cursor:pointer;padding:4px;border-radius:6px;display:flex}
+  .copy:hover{background:#ffffff14}
+  .bar{display:flex;justify-content:space-between;align-items:center;margin:18px 0 14px}
+  select{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f2f2ef' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 2px center;color:var(--text);border:0;font-weight:600;font-size:15px;font-family:inherit;padding:2px 18px 2px 0;cursor:pointer}
+  select option{background:#2d2d2b;color:var(--text)}
+  .note{color:var(--muted);font-size:13px;margin:0 0 14px}
+  .heat{overflow-x:auto;padding-bottom:2px}
+  .heat-inner{display:grid;grid-template-columns:34px 1fr;gap:0 6px;min-width:440px}
+  .days{display:grid;grid-template-rows:repeat(7,1fr);gap:3px;font-size:12px;color:var(--muted)}
+  .days span{display:flex;align-items:center;height:100%}
+  .grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px}
+  .c{aspect-ratio:1;min-width:10px;border-radius:3px;background:var(--cell)}
+  .c.e{background:transparent}
+  .c[data-l="1"]{background:var(--l1)}.c[data-l="2"]{background:var(--l2)}.c[data-l="3"]{background:var(--l3)}
+  .c[data-l="4"]{background:var(--l4)}.c[data-l="5"]{background:var(--l5)}
+  .months{grid-column:2;position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--muted)}
+  .months span{position:absolute;transform:translateX(-0%)}
+  .legend{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:10px 0 24px}
+  .legend i{width:14px;height:14px;border-radius:3px;display:inline-block;background:var(--cell)}
+  .legend b{font-weight:500;color:var(--text)}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .row span:first-child{color:var(--text);font-weight:500}
+  .row span:last-child{font-weight:600;white-space:nowrap}
+  .sec{margin-top:26px}
+  .sec .row.h{border-bottom:1px solid var(--line)}
+  .sec .row.h span{font-weight:600}
+  .sec .row.h span:last-child{font-weight:500;color:var(--text)}
+  .fun{color:var(--text);margin:22px 0 0;font-size:14px}
+  .bars{margin-top:4px}
+  .m{padding:10px 0;border-bottom:1px solid var(--line)}
+  .m .t{display:flex;justify-content:space-between;font-weight:600}
+  .m .t small{font-weight:500;color:var(--muted);font-size:13px}
+  .m .b{height:6px;background:var(--cell);border-radius:3px;margin:8px 0 6px;overflow:hidden}
+  .m .b i{display:block;height:100%;background:var(--l3);border-radius:3px}
+  .m .d{font-size:12.5px;color:var(--muted)}
+  .hidden{display:none}
+  @media (max-width:520px){.stats{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><h1>Stats</h1>
+    <button class="copy" id="copy" title="Copy stats" aria-label="Copy stats"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg></button></div>
+  <div class="bar">
+    <select id="view" aria-label="View"><option value="overview">Overview</option><option value="models">Models</option></select>
+    <select id="range" aria-label="Period"><option value="all">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select>
+  </div>
+  <p class="note" id="note"></p>
+
+  <div class="heat"><div class="heat-inner">
+    <div class="days"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+    <div class="grid" id="grid"></div>
+    <div class="months" id="months"></div>
+  </div></div>
+  <div class="legend"><b>0</b><i></i><i style="background:var(--l1)"></i><i style="background:var(--l2)"></i><i style="background:var(--l3)"></i><i style="background:var(--l4)"></i><i style="background:var(--l5)"></i><b id="max">0</b></div>
+
+  <div id="overview">
+    <div class="stats">
+      <div>
+        <div class="row"><span>Favorite model</span><span id="fav">–</span></div>
+        <div class="row"><span>Sessions</span><span id="sess">0</span></div>
+        <div class="row"><span>Active days</span><span id="act">0/0</span></div>
+      </div>
+      <div>
+        <div class="row"><span>Total tokens</span><span id="tot">0</span></div>
+        <div class="row"><span>Longest session</span><span id="long">–</span></div>
+        <div class="row"><span>Most active day</span><span id="best">–</span></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="row h"><span>Tokens</span><span id="rl">All time</span></div>
+      <div class="row"><span>Input</span><span id="t_in">0</span></div>
+      <div class="row"><span>Output</span><span id="t_out">0</span></div>
+      <div class="row"><span>Cache read</span><span id="t_cr">0</span></div>
+      <div class="row"><span>Cache write</span><span id="t_cw">0</span></div>
+      <div class="row"><span>Total</span><span id="t_all">0</span></div>
+    </div>
+    <p class="fun" id="fun"></p>
+  </div>
+
+  <div id="models" class="hidden"><div class="bars" id="mbars"></div></div>
+</div>
+
+<script>
+const DATA = __DATA__;
+const $ = id => document.getElementById(id);
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const FLIGHT_H = 7, WEEKS = 26;
+
+const n = v => {
+  for (const [d, s] of [[1e9,"B"],[1e6,"M"],[1e3,"K"]]) if (v >= d) { const x = v / d; return (x < 100 ? x.toFixed(1) : Math.round(x)) + s; }
+  return String(v);
+};
+const dur = sec => {
+  let m = Math.floor(sec / 60); const d = Math.floor(m / 1440); m %= 1440; const h = Math.floor(m / 60); m %= 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+};
+const day = s => new Date(s + "T12:00:00");
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const label = s => { const d = day(s); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+const today = day(DATA.today);
+
+// ---- heatmap (always the last 26 weeks, Monday-first) ----
+const msgsByDay = {};
+DATA.daily.forEach(r => msgsByDay[r[0]] = (msgsByDay[r[0]] || 0) + r[6]);
+function heat() {
+  const vals = Object.values(msgsByDay), max = Math.max(0, ...vals);
+  $("max").textContent = max.toLocaleString();
+  const dow = (today.getDay() + 6) % 7;                       // Mon=0
+  const start = new Date(today); start.setDate(start.getDate() - dow - (WEEKS - 1) * 7);
+  const grid = $("grid"), months = $("months"); grid.innerHTML = ""; months.innerHTML = "";
+  let lastMonth = -1;
+  for (let w = 0; w < WEEKS; w++) {
+    for (let r = 0; r < 7; r++) {
+      const d = new Date(start); d.setDate(start.getDate() + w * 7 + r);
+      const c = document.createElement("div"); c.className = "c";
+      if (d > today) c.classList.add("e");
+      else {
+        const v = msgsByDay[iso(d)] || 0;
+        if (v) c.dataset.l = Math.min(5, Math.max(1, Math.ceil(5 * Math.sqrt(v / max))));
+        c.title = `${label(iso(d))}: ${v.toLocaleString()} messages`;
+      }
+      grid.appendChild(c);
+      if (r === 0 && d.getMonth() !== lastMonth && d.getDate() <= 7) {
+        lastMonth = d.getMonth();
+        const s = document.createElement("span"); s.textContent = MON[lastMonth];
+        s.style.left = (w / WEEKS * 100) + "%"; months.appendChild(s);
+      }
+    }
+  }
+}
+
+// ---- stats for the chosen period ----
+let SUMMARY = "";
+function render() {
+  const range = $("range").value, view = $("view").value;
+  $("overview").classList.toggle("hidden", view !== "overview");
+  $("models").classList.toggle("hidden", view !== "models");
+  let cutoff = null;
+  if (range !== "all") { cutoff = new Date(today); cutoff.setDate(cutoff.getDate() - (+range - 1)); }
+  const cs = cutoff ? iso(cutoff) : "";
+  const rows = DATA.daily.filter(r => r[0] >= cs);
+  const sess = DATA.sessions.filter(s => iso(new Date(s[1])) >= cs);
+
+  const t = [0,0,0,0], byModel = {}, byDay = {};
+  rows.forEach(r => {
+    for (let i = 0; i < 4; i++) t[i] += r[2+i];
+    const m = byModel[r[1]] ||= {in:0,out:0,cr:0,cw:0,msgs:0};
+    m.in += r[2]; m.out += r[3]; m.cr += r[4]; m.cw += r[5]; m.msgs += r[6];
+    byDay[r[0]] = (byDay[r[0]] || 0) + r[6];
+  });
+  const total = t[0] + t[1] + t[2] + t[3];
+  const tot = m => m.in + m.out + m.cr + m.cw;
+  const models = Object.entries(byModel).sort((a, b) => tot(b[1]) - tot(a[1]));
+  const days = Object.keys(byDay).sort();
+  const first = cutoff ? cutoff : (days.length ? day(days[0]) : today);
+  const span = Math.round((today - first) / 864e5) + 1;
+  const longest = sess.reduce((m, s) => Math.max(m, (new Date(s[2]) - new Date(s[1])) / 1000), 0);
+  const best = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+  const rl = range === "all" ? "All time" : `Last ${range} days`;
+
+  $("note").textContent = DATA.note;
+  $("fav").textContent = models.length ? models[0][0] : "–";
+  $("sess").textContent = sess.length.toLocaleString();
+  $("act").textContent = `${days.length}/${span}`;
+  $("tot").textContent = n(total);
+  $("long").textContent = sess.length ? dur(longest) : "–";
+  $("best").textContent = best ? label(best[0]) : "–";
+  $("rl").textContent = rl;
+  $("t_in").textContent = n(t[0]); $("t_out").textContent = n(t[1]);
+  $("t_cr").textContent = n(t[2]); $("t_cw").textContent = n(t[3]); $("t_all").textContent = n(total);
+  const ratio = longest / 3600 / FLIGHT_H;
+  $("fun").textContent = !sess.length ? "" : ratio >= 1
+    ? `Your longest session is ~${Math.floor(ratio)}× longer than a transatlantic flight.`
+    : `Your longest session is about ${Math.max(1, Math.round(ratio * 100))}% of a transatlantic flight.`;
+
+  $("mbars").innerHTML = models.length ? models.map(([name, m]) => `
+    <div class="m"><div class="t"><span>${name}</span><small>${n(tot(m))} tokens · ${(tot(m) / total * 100).toFixed(1)}%</small></div>
+    <div class="b"><i style="width:${(tot(m) / tot(models[0][1]) * 100).toFixed(1)}%"></i></div>
+    <div class="d">Input ${n(m.in)} · Output ${n(m.out)} · Cache read ${n(m.cr)} · Cache write ${n(m.cw)} · ${m.msgs.toLocaleString()} messages</div></div>`).join("")
+    : '<p class="note">No usage in this period.</p>';
+
+  SUMMARY = ["Stats — " + rl,
+    `Favorite model: ${$("fav").textContent}`, `Sessions: ${$("sess").textContent}`, `Active days: ${$("act").textContent}`,
+    `Total tokens: ${$("tot").textContent}`, `Longest session: ${$("long").textContent}`, `Most active day: ${$("best").textContent}`,
+    `Input ${n(t[0])} | Output ${n(t[1])} | Cache read ${n(t[2])} | Cache write ${n(t[3])} | Total ${n(total)}`, $("fun").textContent].join("\n");
+}
+
+$("view").onchange = $("range").onchange = render;
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText(SUMMARY); $("copy").title = "Copied"; } catch (e) {} };
+heat(); render();
+</script>
+</body>
+</html>
